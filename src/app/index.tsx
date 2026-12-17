@@ -1,26 +1,35 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { router } from 'expo-router';
+import axios from 'axios';
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
+  ScrollView,
   StyleSheet,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
 } from 'react-native';
+import RenderHtml from 'react-native-render-html';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { suggestRecipes } from '@/lib/suggest';
 
 const STORAGE_KEY = 'fridge_ingredients';
 
 export default function HomeScreen() {
   const colors = useTheme();
+  const { width } = useWindowDimensions();
   const [ingredients, setIngredients] = useState<string[]>([]);
   const [inputText, setInputText] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [recipesHtml, setRecipesHtml] = useState<string>('');
+  const [error, setError] = useState<string>('');
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEY).then((value) => {
@@ -50,6 +59,33 @@ export default function HomeScreen() {
     },
     [ingredients, save],
   );
+
+  const handleSuggest = useCallback(async () => {
+    setError('');
+    setRecipesHtml('');
+    setLoading(true);
+    try {
+      const html = await suggestRecipes(ingredients);
+      setRecipesHtml(html);
+    } catch (e: unknown) {
+      if (axios.isAxiosError(e)) {
+        setError(`エラーが発生しました: ${e.response?.data?.error?.message ?? e.message}`);
+      } else if (e instanceof Error) {
+        setError(e.message);
+      } else {
+        setError('予期しないエラーが発生しました。');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [ingredients]);
+
+  const tagsStyles = {
+    h2: { color: colors.text, fontSize: 20, fontWeight: '700' as const, marginTop: 24, marginBottom: 8 },
+    h3: { color: colors.text, fontSize: 16, fontWeight: '600' as const, marginTop: 16, marginBottom: 4 },
+    p: { color: colors.text, fontSize: 15, lineHeight: 24 },
+    li: { color: colors.text, fontSize: 15, lineHeight: 24 },
+  };
 
   return (
     <ThemedView style={styles.container}>
@@ -97,10 +133,7 @@ export default function HomeScreen() {
             keyExtractor={(item) => item}
             style={styles.list}
             renderItem={({ item }) => (
-              <ThemedView
-                type="backgroundElement"
-                style={styles.ingredientRow}
-              >
+              <ThemedView type="backgroundElement" style={styles.ingredientRow}>
                 <ThemedText style={styles.ingredientText}>{item}</ThemedText>
                 <TouchableOpacity onPress={() => removeIngredient(item)}>
                   <ThemedText style={styles.deleteText}>✕</ThemedText>
@@ -113,12 +146,37 @@ export default function HomeScreen() {
         {/* 料理提案ボタン */}
         {ingredients.length > 0 && (
           <TouchableOpacity
-            style={styles.suggestButton}
-            onPress={() => router.push('/explore')}
+            style={[styles.suggestButton, loading && styles.buttonDisabled]}
+            onPress={handleSuggest}
+            disabled={loading}
           >
-            <ThemedText style={styles.suggestButtonText}>🍳 この食材で料理を提案してもらう</ThemedText>
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <ThemedText style={styles.suggestButtonText}>🍳 この食材で料理を提案してもらう</ThemedText>
+            )}
           </TouchableOpacity>
         )}
+
+        {/* エラー */}
+        {error ? (
+          <ThemedView type="backgroundElement" style={styles.errorBox}>
+            <ThemedText style={{ color: '#e55' }}>{error}</ThemedText>
+          </ThemedView>
+        ) : null}
+
+        {/* 提案結果 */}
+        {recipesHtml ? (
+          <ScrollView style={styles.resultScroll} showsVerticalScrollIndicator={false}>
+            <ThemedView type="backgroundElement" style={styles.resultBox}>
+              <RenderHtml
+                contentWidth={width - Spacing.three * 4}
+                source={{ html: recipesHtml }}
+                tagsStyles={tagsStyles}
+              />
+            </ThemedView>
+          </ScrollView>
+        ) : null}
       </SafeAreaView>
     </ThemedView>
   );
@@ -131,9 +189,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.three,
   },
-  title: {
-    marginVertical: Spacing.three,
-  },
+  title: { marginVertical: Spacing.three },
   inputRow: {
     flexDirection: 'row',
     gap: Spacing.two,
@@ -152,16 +208,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     justifyContent: 'center',
   },
-  addButtonText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
+  addButtonText: { color: '#fff', fontWeight: '600' },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  list: { flex: 1 },
+  list: { flexShrink: 1 },
   ingredientRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -179,10 +232,18 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.three,
     alignItems: 'center',
     marginTop: Spacing.three,
+    marginBottom: Spacing.three,
   },
-  suggestButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
+  buttonDisabled: { opacity: 0.6 },
+  suggestButtonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  errorBox: {
+    padding: Spacing.three,
+    borderRadius: Spacing.two,
+    marginBottom: Spacing.three,
+  },
+  resultScroll: { flex: 1 },
+  resultBox: {
+    padding: Spacing.three,
+    borderRadius: Spacing.two,
   },
 });

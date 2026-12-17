@@ -15,9 +15,9 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { suggestRecipes } from '@/lib/suggest';
 
 const STORAGE_KEY = 'fridge_ingredients';
-const GEMINI_API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
 
 export default function RecipeScreen() {
   const colors = useTheme();
@@ -38,57 +38,15 @@ export default function RecipeScreen() {
       return;
     }
 
-    if (!GEMINI_API_KEY) {
-      setError('API キーが設定されていません。.env ファイルを確認してください。');
-      return;
-    }
-
     setLoading(true);
     try {
-      const prompt = `あなたは優秀な料理アドバイザーです。以下の食材をもとに、作れる料理を3〜5つ提案してください。
-各料理について以下の内容を含めてください：
-- 料理名
-- 料理の説明（どんな料理か、特徴など）
-- 必要な材料（分量も含めて詳細に）
-- 詳細な調理手順（各ステップをわかりやすく）
-- 調理のコツやポイント
-
-回答は必ずHTML形式で出力してください。以下の構造を使ってください：
-
-<h2>料理名</h2>
-<p>料理の説明</p>
-<h3>材料</h3>
-<ul>
-  <li>材料と分量</li>
-</ul>
-<h3>調理手順</h3>
-<ol>
-  <li>手順の詳細</li>
-</ol>
-<h3>コツ・ポイント</h3>
-<p>調理のコツ</p>
-
-冷蔵庫にある食材: ${ingredients.join('、')}
-
-HTMLタグのみ出力し、\`\`\`html などのコードブロックは含めないでください。`;
-
-      const response = await axios.post(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
-        {
-          contents: [{ parts: [{ text: prompt }] }],
-        },
-        {
-          headers: { 'Content-Type': 'application/json' },
-        },
-      );
-
-      const raw = response.data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
-      // コードブロックが含まれていた場合に除去
-      const cleaned = raw.replace(/```html\n?/g, '').replace(/```\n?/g, '').trim();
-      setRecipesHtml(cleaned);
+      const html = await suggestRecipes(ingredients);
+      setRecipesHtml(html);
     } catch (e: unknown) {
       if (axios.isAxiosError(e)) {
         setError(`エラーが発生しました: ${e.response?.data?.error?.message ?? e.message}`);
+      } else if (e instanceof Error) {
+        setError(e.message);
       } else {
         setError('予期しないエラーが発生しました。');
       }
@@ -133,7 +91,7 @@ HTMLタグのみ出力し、\`\`\`html などのコードブロックは含め�
           <ScrollView style={styles.resultScroll} showsVerticalScrollIndicator={false}>
             <ThemedView type="backgroundElement" style={styles.resultBox}>
               <RenderHtml
-                contentWidth={width - Spacing.three * 2 - Spacing.three * 2}
+                contentWidth={width - Spacing.three * 4}
                 source={{ html: recipesHtml }}
                 tagsStyles={tagsStyles}
               />
@@ -158,23 +116,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingBottom: BottomTabInset + Spacing.three,
   },
-  title: {
-    marginVertical: Spacing.three,
-  },
+  title: { marginVertical: Spacing.three },
   button: {
     borderRadius: Spacing.two,
     paddingVertical: Spacing.three,
     alignItems: 'center',
     marginBottom: Spacing.three,
   },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-  },
+  buttonDisabled: { opacity: 0.6 },
+  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
   errorBox: {
     padding: Spacing.three,
     borderRadius: Spacing.two,
