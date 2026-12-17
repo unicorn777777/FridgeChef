@@ -127,7 +127,7 @@ export default function HomeScreen() {
               食材を追加してください
             </ThemedText>
           </ThemedView>
-        ) : (
+        ) : !recipesHtml ? (
           <FlatList
             data={ingredients}
             keyExtractor={(item) => item}
@@ -141,7 +141,7 @@ export default function HomeScreen() {
               </ThemedView>
             )}
           />
-        )}
+        ) : null}
 
         {/* 料理提案ボタン */}
         {ingredients.length > 0 && (
@@ -168,6 +168,12 @@ export default function HomeScreen() {
         {/* 提案結果 */}
         {recipesHtml ? (
           <ScrollView style={styles.resultScroll} showsVerticalScrollIndicator={false}>
+            <TouchableOpacity
+              style={styles.backButton}
+              onPress={() => setRecipesHtml('')}
+            >
+              <ThemedText style={styles.backButtonText}>← 食材リストに戻る</ThemedText>
+            </TouchableOpacity>
             <ThemedView type="backgroundElement" style={styles.resultBox}>
               <RenderHtml
                 contentWidth={width - Spacing.three * 4}
@@ -245,5 +251,14 @@ const styles = StyleSheet.create({
   resultBox: {
     padding: Spacing.three,
     borderRadius: Spacing.two,
+  },
+  backButton: {
+    paddingVertical: Spacing.two,
+    marginBottom: Spacing.two,
+  },
+  backButtonText: {
+    color: '#208AEF',
+    fontSize: 15,
+    fontWeight: '600',
   },
 });
