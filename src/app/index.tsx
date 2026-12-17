@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
@@ -108,6 +109,16 @@ export default function HomeScreen() {
             )}
           />
         )}
+
+        {/* 料理提案ボタン */}
+        {ingredients.length > 0 && (
+          <TouchableOpacity
+            style={styles.suggestButton}
+            onPress={() => router.push('/explore')}
+          >
+            <ThemedText style={styles.suggestButtonText}>🍳 この食材で料理を提案してもらう</ThemedText>
+          </TouchableOpacity>
+        )}
       </SafeAreaView>
     </ThemedView>
   );
@@ -162,4 +173,16 @@ const styles = StyleSheet.create({
   },
   ingredientText: { fontSize: 16 },
   deleteText: { fontSize: 18, color: '#888', paddingLeft: Spacing.two },
+  suggestButton: {
+    backgroundColor: '#FF6B35',
+    borderRadius: Spacing.two,
+    paddingVertical: Spacing.three,
+    alignItems: 'center',
+    marginTop: Spacing.three,
+  },
+  suggestButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
 });
